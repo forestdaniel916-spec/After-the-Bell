@@ -98,6 +98,28 @@ table.t{width:100%;border-collapse:collapse;margin-top:8px}
 .t th{color:var(--mute);font-weight:500;font-size:12px}
 .t th:first-child,.t td:first-child{text-align:left}
 .pos{color:var(--win)}.neg{color:var(--loss)}
+.dl{margin:4px 0 0;padding-left:18px;color:var(--body)}.dl li{margin:3px 0}
+.rn{font-size:34px;font-weight:700;color:var(--goldink);line-height:1;min-width:34px}
+#printArea{display:none}
+@media print{
+ @page{margin:14mm}
+ html,body{background:#fff!important}
+ .app,.modal,.lb,.toast{display:none!important}
+ #printArea{display:block}
+ .pa{font-family:'Space Grotesk',Arial,sans-serif;color:#111;font-size:11pt;line-height:1.45}
+ .pa h1{font-size:20pt;margin:0}.psub{color:#555;margin:2px 0 12px}
+ .psum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 16px}
+ .psum div{border:1px solid #ccc;border-radius:6px;padding:6px 8px}.psum small{color:#666;display:block}
+ .pplan{border:1px solid #ccc;border-radius:6px;padding:8px 12px;margin-bottom:14px;white-space:pre-wrap}
+ .pe{border:1px solid #ccc;border-left:4px solid #888;border-radius:6px;padding:10px 12px;margin:0 0 12px}
+ .pe.win{border-left-color:#18864b}.pe.loss{border-left-color:#d92d20}
+ .peh{display:flex;justify-content:space-between;gap:10px;font-size:12pt}
+ .pm{color:#444;font-size:10pt;margin:2px 0}.pm.bad{color:#b42318}
+ .pb{margin-top:6px;break-inside:avoid}.pb h5{margin:0;font-size:9pt;color:#8a6400;text-transform:uppercase;letter-spacing:.04em}.pb p{margin:0;white-space:pre-wrap}
+ .pimgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+ .pimgs figure{margin:0;break-inside:avoid}.pimgs img{width:100%;border:1px solid #ccc;border-radius:4px}
+ .pimgs figcaption{font-size:9pt;color:#555}
+}
 .cop{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:14px;align-items:start}
 .cop .stack{display:grid;gap:14px}
 .chat{min-height:380px;max-height:60vh;overflow:auto;margin:12px 0}
@@ -120,12 +142,13 @@ summary{cursor:pointer}
     <button class="nav" data-v="calendar">Calendar</button>
     <button class="nav" data-v="metrics">Metrics</button>
     <button class="nav" data-v="insights">Insights</button>
+    <button class="nav" data-v="rules">Rules</button>
     <button class="nav" data-v="copilot">Copilot</button>
     <div class="sp"></div>
     <div class="sbox">
       <b style="color:var(--text)">Backup</b>
       <div class="r"><button class="btn sm pri" id="exA">↓ Full backup</button></div>
-      <div class="r"><button class="btn sm" id="imp">↑ Restore</button><button class="btn sm" id="exC">↓ CSV</button></div>
+      <div class="r"><button class="btn sm" id="imp">↑ Restore</button><button class="btn sm" id="exC">↓ CSV</button><button class="btn sm" id="exP">↓ PDF</button></div>
       <div id="last"></div>
       <div id="usage"></div>
       <button class="btn sm" id="theme">Light mode</button>
@@ -181,16 +204,37 @@ summary{cursor:pointer}
   <div class="sec">4. Charts and screenshots</div>
   <div class="drop" id="drop">Drag images here, paste a screenshot with Ctrl+V, or <button type="button" class="btn sm" id="pick">choose files</button><br><small>Images are shrunk to save space and stored in your browser. The full backup includes them.</small></div>
   <div class="tiles" id="tiles"></div>
+  <div class="sec">5. Rules check</div>
+  <label>Which of my 8 rules did I break in this entry? (leave empty if none)</label><div class="chips" id="rchips"></div>
   <div class="acts"><button class="btn" id="del" style="margin-right:auto;color:var(--loss)">Delete</button><button class="btn" id="cancel">Cancel</button><button class="btn pri" id="save">Save day</button></div>
 </div></div>
 
+<div class="modal" id="xm"><div class="sheet" style="max-width:520px">
+  <h2>Export to PDF</h2><p class="note">Makes a clean, printable log of your journal. In the print window that opens, choose “Save as PDF” as the destination.</p>
+  <div class="row"><div><label>From</label><input type="date" id="pf"></div><div><label>To</label><input type="date" id="pt"></div></div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input type="checkbox" id="pi" checked style="width:auto"> Include screenshots</label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pp" checked style="width:auto"> Include my trading plan</label>
+  <p class="note">The PDF is for reading and record keeping. To restore your journal into the app, use Full backup.</p>
+  <div class="acts"><button class="btn" id="pcancel">Cancel</button><button class="btn pri" id="pmake">Create PDF</button></div>
+</div></div>
 <div class="lb" id="lb"><img alt=""><p></p></div>
 <div class="toast" id="toast"></div>
+<div id="printArea"></div>
 
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const MISTAKES=['FOMO entry','Entered early','Moved stop loss','Over-traded','Ignored my plan','Traded the news','Revenge trade','Oversized lot','Exited too early','Held too long','Wrong bias','No mistake'];
+const RULES=[
+ {n:1,short:'Protect capital',title:'Never lose money',buffett:'Rule 1: never lose money. Rule 2: never forget rule 1.',do:['Risk 1% or less per trade.','Set the stop loss before you enter.','Hit your daily loss limit? Stop for the day.'],ask:'Do I know exactly what I lose if I’m wrong?'},
+ {n:2,short:'Fear and greed',title:'Trade against crowd emotion',buffett:'Be fearful when others are greedy. Be greedy when others are fearful.',do:['Do not chase a spike.','After a panic drop, wait for price to stop falling, then act.','Name your feeling before you enter.'],ask:'Is this my plan, or fear of missing out?'},
+ {n:3,short:'Know the fundamentals',title:'Know what drives gold',buffett:'Be analytical. Study the fundamentals.',do:['Check USD, yields, Fed and key news before the session.','Write one line: what is driving gold today.','No reason, no trade.'],ask:'What is driving gold today?'},
+ {n:4,short:'Stay calm',title:'Stay calm',buffett:'Stay calm when the market is volatile.',do:['Use a fixed lot size.','Never move a stop in a panic.','Step away after a loss.'],ask:'Would I take this trade if I had just won? Just lost?'},
+ {n:5,short:'Few focused setups',title:'Do not over-diversify',buffett:'Over-diversification is hedging against ignorance.',do:['Trade gold only.','Use 1 or 2 setups you know well.','Skip every setup outside your best ones.'],ask:'Is this one of my best setups?'},
+ {n:6,short:'Few right decisions',title:'Make few right decisions',buffett:'A few right decisions beat lots of activity.',do:['Max 1 to 3 trades a day.','Every trade must pass your checklist.','Max reached? Close the platform.'],ask:'How many trades today, and how many were A-setups?'},
+ {n:7,short:'Think long term',title:'Think long term',buffett:'Think like an owner, not a renter.',do:['Check the higher-timeframe direction first.','Write the reason for the trade in one sentence.','Judge yourself over 100 trades, not one day.'],ask:'Does this trade fit the bigger picture?'},
+ {n:8,short:'Wait for the right time',title:'Wait for the right moment',buffett:'Keep cash. Wait. Strike when the odds are in your favour.',do:['No setup, no trade.','Sit out choppy hours and news you cannot read.','Count a no-trade day as a good day.'],ask:'Is the setup really here, or am I forcing it?'}
+];
 const F=['date','time','label','dir','o','h','l','c','mkt','news','res','pnl','plan','ana','did','well','fail','wrong','diff','lesson','notes','disc','link'];
 let dayFilter=null,mY='all',mM='all',data=[],view='journal',editing=null,calMonth=new Date(),pending=[],urlCache={};
 
@@ -253,13 +297,16 @@ $('lb').onclick=()=>$('lb').classList.remove('open');
 /* ---------- form ---------- */
 $('chips').innerHTML=MISTAKES.map(m=>`<button type="button" class="chip" data-m="${m}">${m}</button>`).join('');
 $('chips').onclick=e=>{const b=e.target.closest('.chip');if(b)b.classList.toggle('on')};
+$('rchips').innerHTML=RULES.map(r=>`<button type="button" class="chip" data-r="${r.n}">${r.n}. ${r.short}</button>`).join('');
+$('rchips').onclick=e=>{const b=e.target.closest('.chip');if(b)b.classList.toggle('on')};
 function openForm(id,presetDate){
   editing=id&&data.find(x=>x.id===id)||null;
   $('mt').textContent=editing?'Edit entry for '+fmtDate(editing.date):'Log an entry';
   F.forEach(k=>{$(k).value=editing?(editing[k]??''):''});
   if(!editing){$('date').value=presetDate||new Date().toISOString().slice(0,10);$('dir').value='Bullish';$('res').value='Win';$('plan').value='Yes';$('ana').value='Yes';$('disc').value='4'}
   const on=editing?editing.mistakes||[]:[];
-  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',on.includes(c.dataset.m)));
+  document.querySelectorAll('#chips .chip').forEach(c=>c.classList.toggle('on',on.includes(c.dataset.m)));
+  const rb=editing?editing.broke||[]:[];document.querySelectorAll('#rchips .chip').forEach(c=>c.classList.toggle('on',rb.includes(+c.dataset.r)));
   pending=editing?(editing.imgs||[]).map(i=>({id:i.id,cap:i.cap||''})):[];
   renderTiles();
   $('del').style.display=editing?'':'none';
@@ -268,13 +315,14 @@ function openForm(id,presetDate){
 const closeForm=()=>$('modal').classList.remove('open');
 $('add').onclick=()=>openForm(null,dayFilter);$('cancel').onclick=closeForm;
 $('modal').onclick=e=>{if(e.target.id==='modal')closeForm()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('lb').classList.contains('open'))$('lb').classList.remove('open');else closeForm()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('lb').classList.contains('open'))$('lb').classList.remove('open');else{closeForm();$('xm').classList.remove('open')}}});
 $('save').onclick=async()=>{
   const r={};F.forEach(k=>r[k]=$(k).value.trim());
   if(!r.date){alert('Pick a date first.');return}
   ['o','h','l','c','pnl'].forEach(k=>r[k]=r[k]===''?null:parseFloat(r[k]));
   r.disc=parseInt(r.disc);
-  r.mistakes=[...document.querySelectorAll('.chip.on')].map(c=>c.dataset.m);
+  r.mistakes=[...document.querySelectorAll('#chips .chip.on')].map(c=>c.dataset.m);
+  r.broke=[...document.querySelectorAll('#rchips .chip.on')].map(c=>+c.dataset.r);
   r.imgs=pending.map(p=>({id:p.id,cap:p.cap.trim()}));
   r.id=editing?editing.id:'e_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   try{
@@ -300,7 +348,7 @@ function entryHTML(e){
   return `<div class="entry ${cls(e.res)}">
   <div class="eh"><h3>${fmtDate(e.date)}${e.time?' · '+esc(e.time):''}${e.label?' · '+esc(e.label):''}</h3><div><span class="tag ${e.dir==='Bullish'?'up':e.dir==='Bearish'?'down':''}">${e.dir}</span><span class="tag">${e.res} ${e.pnl!=null?money(e.pnl):''}</span><button class="btn sm" data-edit="${e.id}">Edit</button></div></div>
   <div style="color:var(--mute);margin:4px 0">${e.o!=null?`O ${e.o} · H ${e.h} · L ${e.l} · C ${e.c}`:''}${r?` · Range ${r}`:''}</div>
-  <div><span class="tag">Plan followed: ${e.plan}</span><span class="tag">Analysis correct: ${e.ana}</span><span class="tag">Discipline ${e.disc}/5</span>${(e.mistakes||[]).map(m=>`<span class="tag ${m==='No mistake'?'':'bad'}">${esc(m)}</span>`).join('')}</div>
+  <div><span class="tag">Plan followed: ${e.plan}</span><span class="tag">Analysis correct: ${e.ana}</span><span class="tag">Discipline ${e.disc}/5</span>${(e.mistakes||[]).map(m=>`<span class="tag ${m==='No mistake'?'':'bad'}">${esc(m)}</span>`).join('')}${(e.broke||[]).map(n=>`<span class="tag bad">Broke rule ${n}</span>`).join('')}</div>
   <div class="grid2">${block('What gold did',e.mkt)}${block('News and drivers',e.news)}${block('What I did',e.did,1)}${block('What went well',e.well)}${block('What failed',e.fail)}${block('What I did wrong',e.wrong)}${block('What I will do differently',e.diff)}${block('Lesson for tomorrow',e.lesson,1)}${block('Notes',e.notes,1)}</div>
   ${(e.imgs||[]).length?`<div class="imgs">${e.imgs.map(i=>`<figure><img data-img="${i.id}" alt="${esc(i.cap)}"><figcaption>${esc(i.cap)}</figcaption></figure>`).join('')}</div>`:''}
   ${e.link?`<p style="margin:10px 0 0"><a style="color:var(--blue)" href="${esc(e.link)}" target="_blank" rel="noopener">Open chart link</a></p>`:''}
@@ -431,11 +479,11 @@ function renderInsights(){
   <div class="cols"><div class="card"><b>Mistakes that cost me most often</b>${rows.length?rows.map(([k,v])=>`<div class="bar"><em>${esc(k)}</em><i style="width:${v/max*55}%"></i><span>${v}</span></div>`).join(''):'<p style="color:var(--mute)">No mistakes tagged yet.</p>'}</div>
   <div class="card"><b>Latest lessons</b>${lessons.length?lessons.map(e=>`<p style="margin:8px 0"><span style="color:var(--mute)">${fmtDate(e.date)}</span><br>${esc(e.lesson)}</p>`).join(''):'<p style="color:var(--mute)">Add a one-line lesson to each day.</p>'}</div></div>`;
 }
-const T={journal:['Journal','Every trading day, reviewed.'],calendar:['Calendar','Green is a win, red is a loss, grey is breakeven or no trade.'],metrics:['Metrics','Your numbers for any month, year or all time.'],insights:['Insights','What your own records say about you.'],copilot:['Copilot','Ask about your days, your plan and your patterns.']};
+const T={journal:['Journal','Every trading day, reviewed.'],calendar:['Calendar','Green is a win, red is a loss, grey is breakeven or no trade.'],rules:['Rules','Eight Buffett principles, as short actions for trading gold.'],metrics:['Metrics','Your numbers for any month, year or all time.'],insights:['Insights','What your own records say about you.'],copilot:['Copilot','Ask about your days, your plan and your patterns.']};
 function render(){
   $('title').textContent=T[view][0];$('sub').textContent=T[view][1];
   document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
-  ({journal:renderJournal,calendar:renderCalendar,metrics:renderMetrics,insights:renderInsights,copilot:renderCopilot})[view]();banner();
+  ({journal:renderJournal,calendar:renderCalendar,rules:renderRules,metrics:renderMetrics,insights:renderInsights,copilot:renderCopilot})[view]();banner();
 }
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{view=b.dataset.v;if(view==='journal')dayFilter=null;render()});
 $('view').onclick=e=>{
@@ -464,7 +512,7 @@ async function exportAll(){
 }
 $('exA').onclick=exportAll;$('bnow').onclick=exportAll;
 $('exC').onclick=()=>{
-  const cols=['id','date','time','label','dir','o','h','l','c','res','pnl','plan','ana','disc','mistakes','mkt','news','did','well','fail','wrong','diff','lesson','notes','link','imgs'];
+  const cols=['id','date','time','label','dir','o','h','l','c','res','pnl','plan','ana','disc','mistakes','broke','mkt','news','did','well','fail','wrong','diff','lesson','notes','link','imgs'];
   const q=v=>'"'+String(Array.isArray(v)?v.map(x=>x.cap||x).join('; '):v??'').replace(/"/g,'""')+'"';
   dl('after-the-bell.csv',new Blob(['\ufeff'+[cols.join(',')].concat(data.map(e=>cols.map(c=>c==='imgs'?q((e.imgs||[]).length+' image(s)'):q(e[c])).join(','))).join('\n')],{type:'text/csv'}));
   toast('CSV holds the text only. Use Full backup to keep images.');
@@ -503,6 +551,7 @@ function line(e){
   if(e.o!=null)p.push(`O${e.o} H${e.h} L${e.l} C${e.c}`);
   p.push(`${e.res}${e.pnl!=null?' '+money(e.pnl):''}`,`plan followed: ${e.plan}`,`analysis correct: ${e.ana}`,`discipline ${e.disc}/5`);
   if((e.mistakes||[]).length)p.push('mistakes: '+e.mistakes.join(', '));
+  if((e.broke||[]).length)p.push('rules broken: '+e.broke.map(n=>RULES[n-1].short).join(', '));
   let t=p.join(' | ');
   [['market','mkt'],['news','news'],['trade','did'],['went well','well'],['failed','fail'],['did wrong','wrong'],['do differently','diff'],['lesson','lesson'],['notes','notes']].forEach(([l,k])=>{if(e[k])t+=`\n  ${l}: ${clip(e[k])}`});
   if((e.imgs||[]).length)t+=`\n  screenshots: ${e.imgs.length}`;
@@ -522,6 +571,8 @@ Rules for you:
 - Use only what is in the journal. If there are only a few days, say the sample is thin and avoid firm conclusions. Never invent prices, news or levels.
 - Be actionable: end with 1 to 3 concrete rules or experiments for the next session.
 - You are not a financial advisor. Do not promise profits or tell him to take a specific live trade. Help him review, think and plan.
+
+THE TRADER’S 8 RULES (adapted from Warren Buffett’s principles): ${RULES.map(r=>r.n+'. '+r.short).join('; ')}.
 
 TRADING PLAN:
 ${localStorage.abPlan||'(not written yet)'}
@@ -605,6 +656,56 @@ function renderCopilot(){
     try{await navigator.clipboard.writeText(system()+'\n\nQUESTION:\n'+q);toast('Copied. Paste it into a new chat at claude.ai. Screenshots are not included.')}catch(e){toast('Could not copy. Your browser blocked clipboard access.')}
   };
 }
+
+/* ---------- rules page ---------- */
+function renderRules(){
+  const rv=data.filter(e=>Array.isArray(e.broke));
+  const all=RULES.map(r=>{const b=rv.filter(e=>e.broke.includes(r.n)),k=rv.filter(e=>!e.broke.includes(r.n));return{r,b,k,sb:st(b),sk:st(k)}});
+  const rate=x=>x.wr==null?'-':Math.round(x.wr)+'%';
+  const score=rv.length?Math.round(all.reduce((t,x)=>t+x.k.length/rv.length,0)/RULES.length*100):null;
+  const worst=rv.length?all.slice().sort((a,b)=>b.b.length-a.b.length)[0]:null;
+  $('view').innerHTML=`<p class="note" style="margin-top:0">Buffett’s investing principles, turned into short trading actions. He is a long-term stock investor, so this is about discipline, not his advice on forex or gold, and not financial advice. Tick the rules you broke when you log a day.</p>
+  <div class="cards"><div class="card"><small>Rules score</small><div class="v">${score==null?'-':score+'%'}</div></div>
+  <div class="card"><small>Entries checked</small><div class="v">${rv.length}</div></div>
+  <div class="card"><small>Most broken rule</small><div class="v" style="font-size:17px">${worst&&worst.b.length?worst.r.n+'. '+worst.r.short+' ('+worst.b.length+')':'-'}</div></div></div>
+  <div class="cols">${all.map(x=>`<div class="card"><div style="display:flex;gap:12px"><div class="rn">${x.r.n}</div><div><b style="font-size:16px">${x.r.title}</b><p class="note" style="font-style:italic;margin:2px 0 0">${x.r.buffett}</p></div></div>
+   <div class="blk" style="margin-top:12px"><h4>Do this</h4><ul class="dl">${x.r.do.map(t=>`<li>${t}</li>`).join('')}</ul></div>
+   <div class="blk" style="margin-top:10px"><h4>Check before every trade</h4><p>${x.r.ask}</p></div>
+   <div class="note" style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">${rv.length?`Kept in ${x.k.length} of ${rv.length} entries (${Math.round(x.k.length/rv.length*100)}%). Win rate when kept: ${rate(x.sk)}${x.sk.n?' ('+x.sk.n+' trades)':''}. When broken: ${rate(x.sb)}${x.sb.n?' ('+x.sb.n+' trades)':''}.`:'No entries checked yet.'}</div></div>`).join('')}</div>`;
+}
+
+/* ---------- PDF export (print to PDF) ---------- */
+$('exP').onclick=()=>{
+  if(!data.length){toast('Nothing to export yet.');return}
+  const ds=data.map(e=>e.date).sort();$('pf').value=ds[0];$('pt').value=ds[ds.length-1];$('xm').classList.add('open');
+};
+$('pcancel').onclick=()=>$('xm').classList.remove('open');
+$('xm').onclick=e=>{if(e.target.id==='xm')$('xm').classList.remove('open')};
+$('pmake').onclick=async()=>{
+  const from=$('pf').value,to=$('pt').value,withImgs=$('pi').checked,withPlan=$('pp').checked;
+  const a=data.filter(e=>(!from||e.date>=from)&&(!to||e.date<=to)).sort((x,y)=>-cmp(x,y));
+  if(!a.length){alert('No entries in that date range.');return}
+  const s=st(a),n=a.length,pf=k=>Math.round(a.filter(e=>e[k]==='Yes').length/n*100)+'%';
+  const disc=(a.reduce((t,e)=>t+(e.disc||0),0)/n).toFixed(1);
+  const blk=(t,v)=>v?`<div class="pb"><h5>${t}</h5><p>${esc(v)}</p></div>`:'';
+  const ent=a.map(e=>`<div class="pe ${cls(e.res)}"><div class="peh"><b>${fmtDate(e.date)}${e.time?' · '+esc(e.time):''}${e.label?' · '+esc(e.label):''}</b><span>${e.dir} · ${e.res}${e.pnl!=null?' '+money(e.pnl):''}</span></div>
+   ${e.o!=null?`<div class="pm">Open ${e.o} · High ${e.h} · Low ${e.l} · Close ${e.c}${range(e)?' · Range '+range(e):''}</div>`:''}
+   <div class="pm">Plan followed: ${e.plan} · Analysis correct: ${e.ana} · Discipline ${e.disc}/5</div>
+   ${(e.mistakes||[]).length?`<div class="pm bad">Mistakes: ${esc(e.mistakes.join(', '))}</div>`:''}
+   ${(e.broke||[]).length?`<div class="pm bad">Rules broken: ${e.broke.map(r=>r+'. '+RULES[r-1].short).join(', ')}</div>`:''}
+   ${blk('What gold did',e.mkt)}${blk('News and drivers',e.news)}${blk('What I did',e.did)}${blk('What went well',e.well)}${blk('What failed',e.fail)}${blk('What I did wrong',e.wrong)}${blk('What I will do differently',e.diff)}${blk('Lesson for tomorrow',e.lesson)}${blk('Notes',e.notes)}
+   ${withImgs&&(e.imgs||[]).length?`<div class="pimgs">${e.imgs.map(i=>`<figure><img data-img="${i.id}" alt=""><figcaption>${esc(i.cap)}</figcaption></figure>`).join('')}</div>`:''}
+   ${e.link?`<div class="pm">Chart link: ${esc(e.link)}</div>`:''}</div>`).join('');
+  $('printArea').innerHTML=`<div class="pa"><h1>After the Bell: Gold Trading Journal</h1><div class="psub">${fmtDate(a[0].date)} to ${fmtDate(a[n-1].date)} · ${n} entries · created ${new Date().toLocaleDateString('en-GB')}</div>
+   <div class="psum"><div><small>Trades</small><b>${s.n}</b></div><div><small>Win rate</small><b>${s.wr==null?'-':Math.round(s.wr)+'%'}</b></div><div><small>Net P&amp;L</small><b>${s.n?money(s.pnl):'-'}</b></div><div><small>Avg discipline</small><b>${disc}/5</b></div><div><small>Wins / Losses / BE</small><b>${s.w} / ${s.l} / ${s.be}</b></div><div><small>Plan followed</small><b>${pf('plan')}</b></div><div><small>Analysis correct</small><b>${pf('ana')}</b></div><div><small>Avg P&amp;L per trade</small><b>${s.n?money(s.avg):'-'}</b></div></div>
+   ${withPlan&&localStorage.abPlan?`<div class="pplan"><b>My trading plan</b><br>${esc(localStorage.abPlan)}</div>`:''}${ent}</div>`;
+  $('xm').classList.remove('open');
+  const ims=[...$('printArea').querySelectorAll('img[data-img]')];
+  await Promise.all(ims.map(async im=>{const u=await getURL(im.dataset.img);if(!u)return;await new Promise(r=>{im.onload=im.onerror=r;im.src=u})}));
+  const old=document.title;document.title='After-the-Bell-Journal-'+new Date().toISOString().slice(0,10);
+  window.onafterprint=()=>{document.title=old;$('printArea').innerHTML='';window.onafterprint=null};
+  setTimeout(()=>window.print(),150);
+};
 
 /* ---------- start ---------- */
 (async()=>{
